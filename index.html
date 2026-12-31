@@ -18,9 +18,9 @@
   <!-- ホーム画面に追加したとき全画面で開くための設定（iPad 用） -->
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="ぴよログ" />
-  <meta name="theme-color" content="#000000" />
+  <meta name="theme-color" content="#eef0f3" />
   <link rel="apple-touch-icon" id="touch-icon" />
   <link rel="manifest" id="manifest" />
 
@@ -31,20 +31,45 @@
   <script src="https://unpkg.com/@babel/standalone@7.25.6/babel.min.js"></script>
 
   <style>
-    html, body { margin: 0; background: #000; color: #f5f5f5; overflow: hidden;
-      font-family: -apple-system, "Hiragino Sans", sans-serif; -webkit-user-select: none; user-select: none; }
-    input { -webkit-user-select: text; user-select: text; }
-    .num { font-variant-numeric: tabular-nums; } /* 数字の幅をそろえる */
-
-    /* スマホなど小さい画面: 縦にスクロールして全部見られるようにする */
-    @media (max-width: 767px), (max-height: 500px) {
-      html, body { overflow: auto; }
-      .app { height: auto !important; min-height: 100dvh; }
-      .app header { flex-wrap: wrap; }
-      .cards { flex: none !important; grid-template-columns: 1fr 1fr !important; }
-      .cards > div { min-height: 130px; }
-      .timeline { flex: none !important; grid-auto-flow: row !important; grid-template-rows: none !important; }
-      .timeline > div { min-height: 44px; }
+    /* 色はここで変えられます（上が明るい画面、下が暗い画面） */
+    :root { --bg:#eef0f3; --card:#ffffff; --text:#16181d; --sub:#6b7280; --line:#e5e7eb; --alert:#fdecec; --accent:#dc2626; }
+    :root.dark { --bg:#000000; --card:#16171a; --text:#f3f4f6; --sub:#9ca3af; --line:#2b2d33; --alert:#3b1214; --accent:#f87171; }
+    * { box-sizing: border-box; }
+    html, body { margin:0; background:var(--bg); color:var(--text); font-family:-apple-system,"Hiragino Sans",sans-serif;
+      -webkit-user-select:none; user-select:none; }
+    input { -webkit-user-select:text; user-select:text; }
+    .num { font-variant-numeric: tabular-nums; }
+    .app { height:100dvh; display:flex; flex-direction:column; gap:1.2vmin; padding:2vmin; padding-top:max(2vmin, env(safe-area-inset-top)); }
+    .top { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; }
+    .date { color:var(--sub); font-size:max(14px,2.6vmin); }
+    .time { font-size:max(32px,7vmin); font-weight:700; margin-left:10px; color:var(--text); }
+    .chips { display:flex; align-items:center; gap:14px; background:var(--card); border-radius:99px; padding:8px 18px; font-weight:700; font-size:max(14px,2.6vmin); }
+    .chips button { border:0; background:none; color:var(--sub); font-size:1.3em; }
+    .history { display:flex; gap:8px; overflow-x:auto; white-space:nowrap; flex:none; }
+    .history span { background:var(--card); border-radius:99px; padding:6px 14px; font-size:max(14px,2.4vmin); }
+    .history b { color:var(--sub); font-weight:500; margin-right:6px; }
+    .notice { border-radius:12px; padding:4px 14px; font-size:max(13px,2.2vmin); background:var(--card); color:var(--sub); }
+    .notice.bad { background:var(--alert); color:var(--accent); }
+    .grid4 { flex:1; min-height:0; display:grid; grid-template-columns:1fr 1fr; grid-template-rows:1fr 1fr; gap:1.5vmin; }
+    .card { background:var(--card); border-radius:3vmin; padding:2vmin; display:flex; flex-direction:column; align-items:center;
+      justify-content:space-between; gap:4px; min-width:0; min-height:0; overflow:hidden; }
+    .card.alert { background:var(--alert); }
+    .card h2 { font-weight:700; margin:0; width:100%; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:4px; font-size:max(16px,3.2vmin); }
+    .badge { font-size:.65em; border-radius:99px; padding:3px 10px; background:var(--line); color:var(--sub); }
+    .card.alert .badge { background:var(--accent); color:#fff; }
+    .big { font-size:min(12vmin,9vw); font-weight:800; line-height:1; white-space:nowrap; }
+    .big small { font-size:.42em; font-weight:500; color:var(--sub); margin:0 .1em; }
+    .foot { color:var(--sub); font-size:max(13px,2.5vmin); text-align:center; }
+    .gauge { flex:1; min-height:0; width:100%; }
+    .camera { flex:none; height:7vh; }
+    .camera.on { height:30vh; }
+    /* スマホ縦向き: 少しスクロールして全部見られるようにする */
+    @media (max-width:767px) {
+      .app { height:auto; min-height:100dvh; }
+      .grid4 { flex:none; grid-template-rows:auto auto; }
+      .card { min-height:190px; border-radius:18px; padding:12px; }
+      .big { font-size:10vw; }
+      .gauge { flex:none; height:105px; }
     }
   </style>
 
@@ -66,7 +91,7 @@
       var manifest = {
         name: "ぴよログ ボード", short_name: "ぴよログ",
         start_url: here, display: "fullscreen", orientation: "landscape",
-        background_color: "#000000", theme_color: "#000000",
+        background_color: "#eef0f3", theme_color: "#eef0f3",
         icons: [{ src: icon, sizes: "512x512", type: "image/png" }]
       };
       document.getElementById("manifest").href =
@@ -224,7 +249,18 @@
         const before = list.filter((r) => r.t < sleepEvent.t && (r.type === "Sleep" || r.type === "WakeUp")).pop();
         sleep = { sleeping: false, end: sleepEvent.t, start: before && before.type === "Sleep" ? before.t : null };
       }
+      // 今日の睡眠合計（0時より前から寝ていた分は0時から数える）
+      const midnight = new Date(now).setHours(0, 0, 0, 0);
+      let sleptMs = 0, from = null;
+      for (const r of list) {
+        if (r.type === "Sleep") from = r.t;
+        if (r.type === "WakeUp" && from != null) { sleptMs += Math.max(0, r.t - Math.max(from, midnight)); from = null; }
+      }
+      if (from != null) sleptMs += now - Math.max(from, midnight);
       return {
+        sleptMs,
+        peeCount: today.filter((r) => r.type === "Pee").length,
+        poopCount: today.filter((r) => r.type === "Poop").length,
         total: bottle.reduce((sum, r) => sum + (r.ml || 0), 0),
         bottleCount: bottle.length,
         breastCount: today.filter((r) => r.type === "BreastFeeding").length,
@@ -233,7 +269,7 @@
         feed: last(isFeeding),
         diaper: last(isDiaper),
         sleep,
-        timeline: list.slice(-8).reverse(), // 新しい順に8件
+        timeline: list.slice(-8).reverse(), // 新しい順に8件（上の履歴の帯に表示）
       };
     }
 
@@ -265,24 +301,45 @@
     /* ================================================================
        ⑥ 画面の部品
        ================================================================ */
-    function Card({ title, big, sub, tone }) {
-      const colors = {
-        normal: "bg-neutral-900 text-neutral-100",
-        yellow: "bg-yellow-400 text-black",
-        red: "bg-red-600 text-white",
-      };
+    // 「3時間15分」の数字を大きく、単位を小さく表示する
+    function Big({ ms, after }) {
+      const m = Math.max(0, Math.floor(ms / 60000));
       return (
-        <div className={`rounded-3xl p-4 flex flex-col justify-between min-w-0 ${colors[tone || "normal"]}`}>
-          <div className="font-bold text-[clamp(18px,2.3vw,32px)]">{title}</div>
-          <div className="num font-black leading-tight text-[clamp(30px,4.6vw,68px)]">{big}</div>
-          <div className="num font-semibold opacity-80 text-[clamp(16px,2vw,28px)]">{sub}</div>
+        <div className="big num">
+          {m >= 60 && <React.Fragment>{Math.floor(m / 60)}<small>時間</small></React.Fragment>}
+          {m % 60}<small>分{after}</small>
         </div>
+      );
+    }
+
+    function Card({ title, badge, alert, children }) {
+      return (
+        <div className={alert ? "card alert" : "card"}>
+          <h2><span>{title}</span>{badge && <span className="badge">{badge}</span>}</h2>
+          {children}
+        </div>
+      );
+    }
+
+    // 半円のメーター。目安(goal)を設定したときだけ色がのびます
+    function Gauge({ value, unit, goal }) {
+      const ratio = goal > 0 ? Math.min(1, value / goal) : 0;
+      const arc = "M 20 100 A 80 80 0 0 1 180 100";
+      return (
+        <svg className="gauge" viewBox="0 0 200 112">
+          <path d={arc} fill="none" stroke="var(--line)" strokeWidth="16" strokeLinecap="round" />
+          {ratio > 0 && <path d={arc} fill="none" stroke="var(--accent)" strokeWidth="16" strokeLinecap="round"
+            pathLength="100" strokeDasharray={`${ratio * 100} 200`} />}
+          <text x="100" y="98" textAnchor="middle" fill="var(--text)" fontSize="44" fontWeight="800">
+            {value}<tspan fontSize="18" fill="var(--sub)">{unit}</tspan>
+          </text>
+        </svg>
       );
     }
 
     function Camera() {
       if (!CAMERA_URL) {
-        return <div className="h-full rounded-2xl border-2 border-dashed border-neutral-700 flex items-center justify-center text-neutral-500 text-xl">📷 ベビーモニターエリア（準備中）</div>;
+        return <div className="h-full rounded-2xl border-2 border-dashed flex items-center justify-center" style={{ borderColor: "var(--line)", color: "var(--sub)" }}>📷 ベビーモニターエリア（準備中）</div>;
       }
       if (CAMERA_URL.startsWith("rtsp:")) {
         return <div className="h-full flex items-center justify-center text-yellow-400 text-center">rtsp:// は直接表示できません。コード内②の手順で変換してください。</div>;
@@ -291,7 +348,7 @@
       return <iframe src={CAMERA_URL} title="ベビーモニター" className="w-full h-full rounded-2xl border-0" allow="autoplay; fullscreen" />;
     }
 
-    function Settings({ feedUrl, onSaveUrl, onFile, onDemo, onClear, onClose }) {
+    function Settings({ goal, onGoal, dark, onDark, feedUrl, onSaveUrl, onFile, onDemo, onClear, onClose }) {
       const [url, setUrl] = useState(feedUrl);
       const [msg, setMsg] = useState("");
       const submit = () => {
@@ -303,7 +360,7 @@
       };
       const btn = "rounded-xl px-5 py-3 text-xl font-bold ";
       return (
-        <div className="fixed inset-0 z-10 bg-black/95 p-8 overflow-auto">
+        <div className="fixed inset-0 z-10 bg-black text-white p-8 overflow-auto">
           <div className="max-w-3xl mx-auto space-y-6">
             <h2 className="text-3xl font-bold">設定</h2>
             <div>
@@ -317,6 +374,12 @@
               <p className="text-xl mb-2">② 手動：テキスト出力(.txt) または CSV を読み込む</p>
               <input type="file" accept=".txt,.csv,text/plain,text/csv" className="text-xl"
                 onChange={async (e) => { const f = e.target.files[0]; if (f) setMsg(await onFile(f) || ""); e.target.value = ""; }} />
+            </div>
+            <div>
+              <p className="text-xl mb-2">③ 今日の目安（空欄でもOK。母乳だけの日は回数、ミルクを使う日はml）</p>
+              <input type="number" inputMode="numeric" value={goal} onChange={(e) => onGoal(e.target.value)} placeholder="例: 8"
+                className="w-40 rounded-xl bg-neutral-800 p-4 text-xl" />
+              <button onClick={onDark} className={btn + "bg-neutral-700 ml-3"}>{dark ? "明るい画面にする" : "暗い画面にする"}</button>
             </div>
             <div className="flex flex-wrap gap-3">
               <button onClick={onDemo} className={btn + "bg-neutral-700"}>サンプルを表示</button>
@@ -339,6 +402,10 @@
       const [now, setNow] = useState(Date.now());
       const [open, setOpen] = useState(false);
       const nextAllowed = useRef(0);
+      const [goal, setGoal] = useState(() => load("piyo.goal") || "");
+      const [dark, setDark] = useState(() => load("piyo.dark") === true);
+      useEffect(() => { document.documentElement.classList.toggle("dark", dark); save("piyo.dark", dark); }, [dark]);
+      const onGoal = (v) => { setGoal(v); save("piyo.goal", v || null); };
 
       const keep = (d) => { setData(d); if (!d || d.source !== "demo") save("piyo.data", d); };
 
@@ -414,7 +481,7 @@
 
       const s = summarize(data ? data.records : [], now);
       // 今日が母乳だけなら、ml ではなく回数と時間を大きく出す
-      const breastOnly = s.bottleCount === 0 && s.breastCount > 0;
+      const breastOnly = s.bottleCount === 0; // ミルクを使っていない日は、mlを出さない
       const sinceFeed = s.feed ? now - s.feed.t : null;
       // 記録が無いときは「問題なし」に見えないよう黄色にする
       const milkTone = !data ? "normal"
@@ -435,53 +502,56 @@
 
       // 焼き付き予防: 10分ごとに画面全体を1〜2pxだけ動かす
       const shift = (Math.floor(now / 600000) % 3) - 1;
+      const today = new Date(now);
+      const dateText = `${today.getFullYear()}年${today.getMonth() + 1}月${today.getDate()}日(${"日月火水木金土"[today.getDay()]})`;
+      const milkAlert = milkTone !== "normal";
+      const milkBadge = milkTone === "red" ? `注意：${MILK_RED_HOURS}時間経過`
+        : sinceFeed > MILK_YELLOW_HOURS * 3600000 ? `注意：${MILK_YELLOW_HOURS}時間経過` : "";
+      const hours = Math.floor(s.sleptMs / 3600000), mins = Math.floor(s.sleptMs / 60000) % 60;
 
       return (
-        <div className="app h-[100dvh] flex flex-col gap-3 p-4" style={{ transform: `translate(${shift * 2}px, ${shift}px)`,
-             paddingTop: "max(16px, env(safe-area-inset-top))" }}>
-          {/* ヘッダー */}
-          <header className="flex items-center justify-between gap-4">
-            <div className="num font-black leading-tight text-[clamp(24px,3.6vw,52px)]">
-              <span className="mr-8">前回の授乳から {sinceFeed == null ? "--" : duration(sinceFeed)}</span>
-              <span className="text-sky-300">現在: {state}</span>
-            </div>
-            <div className="flex items-center gap-3 shrink-0">
-              <span className="num text-4xl text-neutral-400">{clock(now)}</span>
-              <button onClick={() => setOpen(true)} className="rounded-xl bg-neutral-800 px-4 py-2 text-lg">設定</button>
+        <div className="app" style={{ transform: `translate(${shift * 2}px, ${shift}px)` }}>
+          <header className="top">
+            <div className="num"><span className="date">{dateText}</span><span className="time">{clock(now)}</span></div>
+            <div className="chips num">
+              <span>{breastOnly ? "🤱" : "🍼"} {breastOnly ? `${s.breastCount}回` : `${s.total}ml`}</span>
+              <span>🌙 {hours}h{pad(mins)}m</span>
+              <span>💧{s.peeCount} 💩{s.poopCount}</span>
+              <button onClick={() => setOpen(true)} aria-label="設定">⚙︎</button>
             </div>
           </header>
-          {notice && <div className={`rounded-xl px-4 py-1 text-xl ${error || stale ? "bg-red-900" : "bg-neutral-800 text-neutral-300"}`}>{notice}</div>}
 
-          {/* 4つの大きなカード */}
-          <section className="cards grid grid-cols-2 landscape:grid-cols-4 gap-3 flex-[5] min-h-0">
-            <Card title={breastOnly ? "今日の授乳" : "今日のミルク合計"}
-              big={!data ? "--" : breastOnly ? `${s.breastCount}回` : `${s.total}ml`}
-              sub={!data ? "" : breastOnly ? `母乳 合計${s.breastMinutes}分` : `ミルク${s.bottleCount}回・母乳${s.breastCount}回`} />
-            <Card title="最後の授乳" tone={milkTone} big={s.feed ? clock(s.feed.t) : "記録なし"}
-              sub={s.feed ? `${s.feed.type === "BreastFeeding" ? "母乳 " : ""}${detail(s.feed)}・${duration(sinceFeed)}前` : ""} />
-            <Card title="最後のおむつ" big={s.diaper ? clock(s.diaper.t) : "記録なし"}
-              sub={s.diaper ? `${s.diaper.type === "Pee" ? "おしっこ" : "うんち"}・${duration(now - s.diaper.t)}前` : ""} />
-            <Card title="最後の睡眠"
-              big={!s.sleep ? "記録なし" : s.sleep.sleeping ? "おねんね中" : s.sleep.start ? duration(s.sleep.end - s.sleep.start) : clock(s.sleep.end)}
-              sub={!s.sleep ? "" : s.sleep.sleeping ? `${clock(s.sleep.start)} から`
-                : s.sleep.start ? `${clock(s.sleep.start)}〜${clock(s.sleep.end)}` : "起きた時刻"} />
-          </section>
-
-          {/* タイムライン（左の列から新しい順） */}
-          <section className="timeline grid grid-rows-4 grid-flow-col auto-cols-fr gap-x-8 rounded-2xl bg-neutral-950 px-4 py-2 flex-[3] min-h-0">
+          <section className="history num">
             {s.timeline.map((r, i) => (
-              <div key={i} className="num flex items-center gap-4 whitespace-nowrap overflow-hidden border-b border-neutral-800 text-[clamp(18px,2.4vw,32px)]">
-                <span className="text-neutral-400">{sameDay(r.t, now) ? "" : "昨日以前 "}{clock(r.t)}</span>
-                <span className="font-bold">{LABEL[r.type] || "その他"}</span>
-                <span>{detail(r)}</span>
-              </div>
+              <span key={i}><b>{sameDay(r.t, now) ? "" : "昨日 "}{clock(r.t)}</b>{LABEL[r.type] || "その他"} {detail(r)}</span>
             ))}
           </section>
+          {notice && <div className={error || stale ? "notice bad" : "notice"}>{notice}</div>}
 
-          {/* ベビーモニター */}
-          <section className={CAMERA_URL ? "h-[32vh] shrink-0" : "h-[9vh] shrink-0"}><Camera /></section>
+          <section className="grid4">
+            <Card title="🍼 前回の授乳" alert={milkAlert} badge={milkBadge}>
+              {s.feed ? <Big ms={sinceFeed} after="前" /> : <div className="big">--</div>}
+              <div className="foot num">{s.feed ? `前回 ${clock(s.feed.t)}・${s.feed.type === "BreastFeeding" ? "母乳" : "ミルク"} ${detail(s.feed)}` : "記録なし"}</div>
+            </Card>
+            <Card title={breastOnly ? "🤱 今日の授乳" : "🥛 今日のミルク量"}>
+              <Gauge value={breastOnly ? s.breastCount : s.total} unit={breastOnly ? "回" : "ml"} goal={Number(goal)} />
+              <div className="foot num">{breastOnly ? `母乳 合計${s.breastMinutes}分` : `ミルク${s.bottleCount}回・母乳${s.breastCount}回`}
+                {Number(goal) > 0 && `・目安 ${goal}${breastOnly ? "回" : "ml"}`}</div>
+            </Card>
+            <Card title="👁 現在の状態" badge={!s.sleep ? "" : s.sleep.sleeping ? "おねんね中" : "おきている"}>
+              {s.sleep ? <Big ms={now - (s.sleep.sleeping ? s.sleep.start : s.sleep.end)} /> : <div className="big">--</div>}
+              <div className="foot num">{!s.sleep ? "睡眠の記録なし" : s.sleep.sleeping ? `${clock(s.sleep.start)} に寝た` : `${clock(s.sleep.end)} に起床`}</div>
+            </Card>
+            <Card title="🧷 前回のおむつ" badge={s.diaper ? (s.diaper.type === "Pee" ? "おしっこ" : "うんち") : ""}>
+              {s.diaper ? <Big ms={now - s.diaper.t} after="前" /> : <div className="big">--</div>}
+              <div className="foot num">{s.diaper ? `前回 ${clock(s.diaper.t)}` : "記録なし"}</div>
+            </Card>
+          </section>
 
-          {open && <Settings feedUrl={feedUrl} onSaveUrl={onSaveUrl} onFile={onFile} onDemo={onDemo} onClear={onClear} onClose={() => setOpen(false)} />}
+          <section className={CAMERA_URL ? "camera on" : "camera"}><Camera /></section>
+
+          {open && <Settings goal={goal} onGoal={onGoal} dark={dark} onDark={() => setDark(!dark)} feedUrl={feedUrl} onSaveUrl={onSaveUrl}
+            onFile={onFile} onDemo={onDemo} onClear={onClear} onClose={() => setOpen(false)} />}
         </div>
       );
     }
