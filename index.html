@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <!-- =====================================================================
+       ぴよログ 家族ダッシュボード（iPad 常時表示用）
+       このファイル1つで動きます。
+
+       ★ 大事なお願い ★
+       ぴよログの「データフィードURL」はパスワードと同じです。
+       このファイルの中には書かないでください。
+       画面右上の「設定」から貼り付けると、その iPad の中だけに保存されます。
+       ===================================================================== -->
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+  <meta name="referrer" content="no-referrer" />
+  <title>ぴよログ ボード</title>
+
+  <!-- ホーム画面に追加したとき全画面で開くための設定（iPad 用） -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+  <meta name="apple-mobile-web-app-title" content="ぴよログ" />
+  <meta name="theme-color" content="#000000" />
+  <link rel="apple-touch-icon" id="touch-icon" />
+  <link rel="manifest" id="manifest" />
+
+  <!-- 部品（インターネットから読み込みます） -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script crossorigin src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone@7.25.6/babel.min.js"></script>
+
+  <style>
+    html, body { margin: 0; background: #000; color: #f5f5f5; overflow: hidden;
+      font-family: -apple-system, "Hiragino Sans", sans-serif; -webkit-user-select: none; user-select: none; }
+    input { -webkit-user-select: text; user-select: text; }
+    .num { font-variant-numeric: tabular-nums; } /* 数字の幅をそろえる */
+
+    /* スマホなど小さい画面: 縦にスクロールして全部見られるようにする */
+    @media (max-width: 767px), (max-height: 500px) {
+      html, body { overflow: auto; }
+      .app { height: auto !important; min-height: 100dvh; }
+      .app header { flex-wrap: wrap; }
+      .cards { flex: none !important; grid-template-columns: 1fr 1fr !important; }
+      .cards > div { min-height: 130px; }
+      .timeline { flex: none !important; grid-auto-flow: row !important; grid-template-rows: none !important; }
+      .timeline > div { min-height: 44px; }
+    }
+  </style>
+
+  <!-- アイコンと manifest をその場で作る（ファイルを1つにするため） -->
+  <script>
+    (function () {
+      var c = document.createElement("canvas");
+      c.width = c.height = 512;
+      var g = c.getContext("2d");
+      g.fillStyle = "#111827"; g.fillRect(0, 0, 512, 512);
+      g.fillStyle = "#facc15"; g.beginPath(); g.arc(256, 256, 170, 0, Math.PI * 2); g.fill();
+      g.fillStyle = "#111827";
+      g.beginPath(); g.arc(200, 225, 22, 0, Math.PI * 2); g.arc(312, 225, 22, 0, Math.PI * 2); g.fill();
+      g.fillStyle = "#f97316"; g.beginPath(); g.moveTo(216, 285); g.lineTo(296, 285); g.lineTo(256, 340); g.fill();
+      var icon = c.toDataURL("image/png");
+      document.getElementById("touch-icon").href = icon;
+
+      var here = location.href.split("#")[0];
+      var manifest = {
+        name: "ぴよログ ボード", short_name: "ぴよログ",
+        start_url: here, display: "fullscreen", orientation: "landscape",
+        background_color: "#000000", theme_color: "#000000",
+        icons: [{ src: icon, sizes: "512x512", type: "image/png" }]
+      };
+      document.getElementById("manifest").href =
+        "data:application/manifest+json," + encodeURIComponent(JSON.stringify(manifest));
+    })();
+  </script>
+</head>
+<body>
+  <div id="root">
+    <p style="padding:40px;font-size:24px">読み込み中…（このまま変わらない場合はインターネット接続を確認して、開き直してください）</p>
+  </div>
+
+  <script type="text/babel" data-presets="react">
+    const { useState, useEffect, useRef } = React;
+
+    /* ================================================================
+       ① 自由に変えてよい設定
+       ================================================================ */
+    const MILK_YELLOW_HOURS = 3;   // この時間を超えたら、ミルクカードが黄色
+    const MILK_RED_HOURS = 4;      // この時間を超えたら赤（使わないなら 999）
+    const FETCH_SECONDS = 60;      // 自動更新の間隔。60より短くしないでください（公式の推奨）
+
+    /* ================================================================
+       ② ベビーモニター（将来用）
+       ================================================================
+       大事: ブラウザは rtsp:// の映像を直接再生できません。
+       次のように「変換ソフト」を1つ間にはさみます。
+
+         Tapoカメラ --(RTSP)--> go2rtc（家の常時起動PCやRaspberry Pi） --> この画面
+
+       手順:
+         1. Tapoアプリで「カメラのアカウント」を作る
+         2. go2rtc の設定ファイル go2rtc.yaml に RTSP URL を1行書く
+              streams:
+                baby: rtsp://ユーザー名:パスワード@カメラのIP:554/stream1
+         3. 下の CAMERA_URL に、go2rtc の再生ページのURLを1行貼る
+              例: "https://あなたのサーバー名/stream.html?src=baby"
+
+       注意:
+         ・このページを https で公開した場合、映像側も https が必要です
+           （http://192.168... のURLはブロックされます）
+         ・カメラのパスワードはこのファイルに書かず、go2rtc.yaml にだけ書きます
+       ---------------------------------------------------------------- */
+    // TODO: CAMERA_URL HERE  ↓ の "" の中に貼り付けてください
+    const CAMERA_URL = "";
+
+    /* ================================================================
+       ③ 時間の表示に使う小さな道具
+       ================================================================ */
+    const pad = (n) => String(n).padStart(2, "0");
+    const clock = (t) => { const d = new Date(t); return pad(d.getHours()) + ":" + pad(d.getMinutes()); };
+    const duration = (ms) => {
+      const m = Math.max(0, Math.floor(ms / 60000));
+      return m < 60 ? `${m}分` : `${Math.floor(m / 60)}時間${m % 60}分`;
+    };
+    const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
+
+    // 保存と読み出し（失敗しても画面が止まらないようにする）
+    const load = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
+    const save = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+
+    /* ================================================================
+       ④ データの読み取り
+       どの方法で読んでも、次の形にそろえます:
+         { t: 時刻(数値), type: "Formula" など, ml: 量, left: 秒, right: 秒 }
+       ================================================================ */
+
+    // (A) 公式データフィード（JSON）
+    function fromFeed(json) {
+      if (!json || json.schema_version !== 1 || !Array.isArray(json.records)) {
+        throw new Error("データの形式が想定と違います");
+      }
+      return json.records.map((r) => ({
+        t: Date.parse(r.datetime),
+        type: r.type,
+        ml: r.value && r.value.unit === "ml" ? r.value.value : undefined,
+        left: r.leftTime,
+        right: r.rightTime,
+      })); // メモは画面に出さないので保存もしません
+    }
+
+    // 日本語の記録名 → フィードと同じ英語名（順番が大事: 「搾母乳」を「母乳」より先に）
+    const NAMES = [
+      ["搾母乳", "ExpressedBreastMilk"], ["搾乳", "Pumping"], ["母乳", "BreastFeeding"],
+      ["ミルク", "Formula"], ["おしっこ", "Pee"], ["うんち", "Poop"],
+      ["寝る", "Sleep"], ["起きる", "WakeUp"], ["離乳食", "Solid"], ["お風呂", "Bath"],
+      ["体温", "Temperature"], ["くすり", "Medicine"], ["のみもの", "Drink"],
+    ];
+    const toType = (text) => (NAMES.find(([jp]) => text.startsWith(jp)) || [])[1];
+
+    function makeRecord(t, text, type) {
+      const ml = text.match(/(\d+(?:\.\d+)?)\s*ml/i);
+      const l = text.match(/左\s*(\d+)\s*分/);
+      const r = text.match(/右\s*(\d+)\s*分/);
+      return { t, type, ml: ml ? Number(ml[1]) : undefined,
+               left: l ? l[1] * 60 : undefined, right: r ? r[1] * 60 : undefined };
+    }
+
+    // (B) ぴよログの「テキスト出力」(.txt)
+    function fromText(text) {
+      const out = [];
+      let day = null;
+      for (const raw of text.split(/\r?\n/)) {
+        const line = raw.trim();
+        const d = line.match(/^(?:【ぴよログ】)?\s*(\d{4})\/(\d{1,2})\/(\d{1,2})\s*[(（]/);
+        if (d) { day = [Number(d[1]), d[2] - 1, Number(d[3])]; continue; }
+        // 「合計」の行より後は日記などなので、次の日付まで読みません
+        if (/^(母乳|ミルク|睡眠|おしっこ|うんち)合計/.test(line)) { day = null; continue; }
+        const m = line.match(/^(午前|午後)?\s*(\d{1,2}):(\d{2})\s*(AM|PM)?\s+(.+)$/i);
+        if (!day || !m) continue;
+        let hour = Number(m[2]);
+        const half = (m[1] || m[4] || "").toUpperCase();
+        if (half) hour = (hour % 12) + (half === "午後" || half === "PM" ? 12 : 0);
+        const type = toType(m[5]);
+        if (type) out.push(makeRecord(new Date(...day, hour, Number(m[3])).getTime(), m[5], type));
+      }
+      return out;
+    }
+
+    // (C) 自分で作る CSV:  日時,種類,量   例) 2026-12-31 08:15,ミルク,120
+    function fromCsv(text) {
+      const out = [];
+      for (const line of text.split(/\r?\n/)) {
+        const [when = "", name = "", amount = ""] = line.split(",").map((s) => s.replace(/"/g, "").trim());
+        const m = when.match(/^(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})[ T](\d{1,2}):(\d{2})/);
+        const type = toType(name);
+        if (!m || !type) continue; // 見出し行などは飛ばす
+        const t = new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5]).getTime();
+        const rec = makeRecord(t, name, type);
+        if (Number(amount) > 0) rec.ml = Number(amount);
+        out.push(rec);
+      }
+      return out;
+    }
+
+    /* ================================================================
+       ⑤ 集計
+       ================================================================ */
+    const isFeeding = (r) => ["Formula", "BreastFeeding", "ExpressedBreastMilk"].includes(r.type);
+    const isDiaper = (r) => r.type === "Pee" || r.type === "Poop";
+
+    function summarize(records, now) {
+      // 古い順に並べ、未来の時刻の記録は除く（1分のずれは許す）
+      const list = records.filter((r) => r.t <= now + 60000).sort((a, b) => a.t - b.t);
+      const last = (fn) => [...list].reverse().find(fn);
+      const today = list.filter((r) => sameDay(r.t, now));
+      const bottle = today.filter((r) => r.type === "Formula" || r.type === "ExpressedBreastMilk");
+
+      // 睡眠: 最後の「寝る/起きる」が「寝る」なら、おねんね中
+      const sleepEvent = last((r) => r.type === "Sleep" || r.type === "WakeUp");
+      let sleep = null;
+      if (sleepEvent && sleepEvent.type === "Sleep") {
+        sleep = { sleeping: true, start: sleepEvent.t };
+      } else if (sleepEvent) {
+        const before = list.filter((r) => r.t < sleepEvent.t && (r.type === "Sleep" || r.type === "WakeUp")).pop();
+        sleep = { sleeping: false, end: sleepEvent.t, start: before && before.type === "Sleep" ? before.t : null };
+      }
+      return {
+        total: bottle.reduce((sum, r) => sum + (r.ml || 0), 0),
+        bottleCount: bottle.length,
+        breastCount: today.filter((r) => r.type === "BreastFeeding").length,
+        breastMinutes: Math.round(today.filter((r) => r.type === "BreastFeeding")
+          .reduce((sum, r) => sum + (r.left || 0) + (r.right || 0), 0) / 60),
+        feed: last(isFeeding),
+        diaper: last(isDiaper),
+        sleep,
+        timeline: list.slice(-8).reverse(), // 新しい順に8件
+      };
+    }
+
+    const LABEL = {
+      Formula: "🍼 ミルク", BreastFeeding: "🤱 母乳", ExpressedBreastMilk: "🍼 搾母乳", Pumping: "搾乳",
+      Pee: "💧 おしっこ", Poop: "💩 うんち", Sleep: "😴 寝る", WakeUp: "☀️ 起きる",
+      Temperature: "🌡 体温", Bath: "🛁 お風呂", Medicine: "💊 くすり", Solid: "🥣 離乳食",
+      Snack: "おやつ", Meal: "ごはん", Drink: "のみもの", Vomiting: "吐く", Cough: "せき", Rash: "発疹",
+      Injury: "けが", Hospital: "病院", Walking: "さんぽ", Vaccine: "予防接種",
+    };
+    const detail = (r) => {
+      if (r.ml) return `${r.ml}ml`;
+      if (r.left || r.right) return `左${Math.round((r.left || 0) / 60)}分 右${Math.round((r.right || 0) / 60)}分`;
+      return "";
+    };
+
+    // 画面確認用のサンプル
+    function demoRecords() {
+      const ago = (min) => Date.now() - min * 60000;
+      return [
+        { t: ago(520), type: "Formula", ml: 120 }, { t: ago(430), type: "Pee" },
+        { t: ago(360), type: "Sleep" }, { t: ago(260), type: "WakeUp" },
+        { t: ago(250), type: "Formula", ml: 140 }, { t: ago(215), type: "Poop" },
+        { t: ago(195), type: "Formula", ml: 100 }, { t: ago(150), type: "Pee" },
+        { t: ago(140), type: "Sleep" },
+      ];
+    }
+
+    /* ================================================================
+       ⑥ 画面の部品
+       ================================================================ */
+    function Card({ title, big, sub, tone }) {
+      const colors = {
+        normal: "bg-neutral-900 text-neutral-100",
+        yellow: "bg-yellow-400 text-black",
+        red: "bg-red-600 text-white",
+      };
+      return (
+        <div className={`rounded-3xl p-4 flex flex-col justify-between min-w-0 ${colors[tone || "normal"]}`}>
+          <div className="font-bold text-[clamp(18px,2.3vw,32px)]">{title}</div>
+          <div className="num font-black leading-tight text-[clamp(30px,4.6vw,68px)]">{big}</div>
+          <div className="num font-semibold opacity-80 text-[clamp(16px,2vw,28px)]">{sub}</div>
+        </div>
+      );
+    }
+
+    function Camera() {
+      if (!CAMERA_URL) {
+        return <div className="h-full rounded-2xl border-2 border-dashed border-neutral-700 flex items-center justify-center text-neutral-500 text-xl">📷 ベビーモニターエリア（準備中）</div>;
+      }
+      if (CAMERA_URL.startsWith("rtsp:")) {
+        return <div className="h-full flex items-center justify-center text-yellow-400 text-center">rtsp:// は直接表示できません。コード内②の手順で変換してください。</div>;
+      }
+      // 映像の表示場所（go2rtc などの再生ページを埋め込みます）
+      return <iframe src={CAMERA_URL} title="ベビーモニター" className="w-full h-full rounded-2xl border-0" allow="autoplay; fullscreen" />;
+    }
+
+    function Settings({ feedUrl, onSaveUrl, onFile, onDemo, onClear, onClose }) {
+      const [url, setUrl] = useState(feedUrl);
+      const [msg, setMsg] = useState("");
+      const submit = () => {
+        const v = url.trim();
+        if (!v.startsWith("https://feed.piyolog.com/v1/feed/")) {
+          setMsg("https://feed.piyolog.com/v1/feed/ で始まるURLを貼り付けてください"); return;
+        }
+        onSaveUrl(v);
+      };
+      const btn = "rounded-xl px-5 py-3 text-xl font-bold ";
+      return (
+        <div className="fixed inset-0 z-10 bg-black/95 p-8 overflow-auto">
+          <div className="max-w-3xl mx-auto space-y-6">
+            <h2 className="text-3xl font-bold">設定</h2>
+            <div>
+              <p className="text-xl mb-2">① 自動更新：ぴよログの「データフィードURL」</p>
+              <input type="password" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="URLを貼り付け"
+                className="w-full rounded-xl bg-neutral-800 p-4 text-xl" />
+              <button onClick={submit} className={btn + "bg-yellow-400 text-black mt-3"}>保存して接続</button>
+              <p className="text-red-400 mt-2">{msg}</p>
+            </div>
+            <div>
+              <p className="text-xl mb-2">② 手動：テキスト出力(.txt) または CSV を読み込む</p>
+              <input type="file" accept=".txt,.csv,text/plain,text/csv" className="text-xl"
+                onChange={async (e) => { const f = e.target.files[0]; if (f) setMsg(await onFile(f) || ""); e.target.value = ""; }} />
+            </div>
+            <div className="flex flex-wrap gap-3">
+              <button onClick={onDemo} className={btn + "bg-neutral-700"}>サンプルを表示</button>
+              <button onClick={onClear} className={btn + "bg-red-900"}>保存したURLとデータを消す</button>
+              <button onClick={onClose} className={btn + "bg-neutral-700"}>閉じる</button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    /* ================================================================
+       ⑦ アプリ本体
+       ================================================================ */
+    function App() {
+      const [feedUrl, setFeedUrl] = useState(() => load("piyo.url") || "");
+      // data = { records: [...], source: "feed" | "file" | "demo", at: 取得した時刻 }
+      const [data, setData] = useState(() => load("piyo.data"));
+      const [error, setError] = useState("");
+      const [now, setNow] = useState(Date.now());
+      const [open, setOpen] = useState(false);
+      const nextAllowed = useRef(0);
+
+      const keep = (d) => { setData(d); if (!d || d.source !== "demo") save("piyo.data", d); };
+
+      // 画面の「○分前」を15秒ごとに計算し直す（通信はしないので省電力）
+      useEffect(() => {
+        const id = setInterval(() => setNow(Date.now()), 15000);
+        return () => clearInterval(id);
+      }, []);
+
+      // 自動更新。失敗したら間隔をのばして、サーバーに迷惑をかけないようにする
+      useEffect(() => {
+        if (!feedUrl) return;
+        let timer, stopped = false, wait = FETCH_SECONDS, busy = false;
+        const fetchNow = async () => {
+          if (busy || stopped) return;
+          clearTimeout(timer);
+          busy = true;
+          try {
+            const res = await fetch(feedUrl, { cache: "no-store", referrerPolicy: "no-referrer" });
+            if (!res.ok) throw Object.assign(new Error(), { status: res.status });
+            const records = fromFeed(await res.json());
+            if (stopped) return;
+            keep({ records, source: "feed", at: Date.now() });
+            setError(""); setNow(Date.now()); wait = FETCH_SECONDS;
+          } catch (e) {
+            if (stopped) return;
+            const s = e.status;
+            setError(s === 404 ? "フィードが使えません。期限切れ・失効・URL違いを確認してください"
+              : s === 413 ? "データが多すぎます。期間の短いフィードを作り直してください"
+              : "更新できませんでした。通信を確認してください（自動で再試行します）");
+            wait = s === 404 || s === 413 ? 600 : Math.min(wait * 2, 900);
+          } finally {
+            busy = false;
+          }
+          const delay = (wait + Math.random() * 5) * 1000;
+          nextAllowed.current = Date.now() + delay - 5000;
+          if (!stopped) timer = setTimeout(fetchNow, delay);
+        };
+        timer = setTimeout(fetchNow, Math.random() * 3000);
+        // 画面に戻ってきたとき、予定の時刻を過ぎていればすぐ更新
+        const onShow = () => {
+          if (document.visibilityState === "visible" && Date.now() >= nextAllowed.current) { setNow(Date.now()); fetchNow(); }
+        };
+        document.addEventListener("visibilitychange", onShow);
+        return () => { stopped = true; clearTimeout(timer); document.removeEventListener("visibilitychange", onShow); };
+      }, [feedUrl]);
+
+      // 画面が消えないようにお願いする（対応していない場合は iPad の設定で対応）
+      useEffect(() => {
+        const request = () => {
+          if (navigator.wakeLock && document.visibilityState === "visible") navigator.wakeLock.request("screen").catch(() => {});
+        };
+        request();
+        document.addEventListener("visibilitychange", request);
+        document.addEventListener("click", request);
+        return () => { document.removeEventListener("visibilitychange", request); document.removeEventListener("click", request); };
+      }, []);
+
+      const onFile = async (file) => {
+        const buf = await file.arrayBuffer();
+        let text;
+        try { text = new TextDecoder("utf-8", { fatal: true }).decode(buf); }
+        catch { text = new TextDecoder("shift_jis").decode(buf); } // Excelで作ったCSV向け
+        const records = /\.csv$/i.test(file.name) ? fromCsv(text) : fromText(text);
+        if (!records.length) return "記録が見つかりませんでした。ファイルの形式を確認してください";
+        setFeedUrl(""); save("piyo.url", null); setError("");
+        keep({ records, source: "file", at: Date.now() }); setNow(Date.now()); setOpen(false);
+        return "";
+      };
+      const onSaveUrl = (v) => { save("piyo.url", v); keep(null); setError(""); setFeedUrl(v); setOpen(false); };
+      const onDemo = () => { setFeedUrl(""); setError(""); setData({ records: demoRecords(), source: "demo", at: Date.now() }); setNow(Date.now()); setOpen(false); };
+      const onClear = () => { setFeedUrl(""); save("piyo.url", null); keep(null); setError(""); setOpen(false); };
+
+      const s = summarize(data ? data.records : [], now);
+      // 今日が母乳だけなら、ml ではなく回数と時間を大きく出す
+      const breastOnly = s.bottleCount === 0 && s.breastCount > 0;
+      const sinceFeed = s.feed ? now - s.feed.t : null;
+      // 記録が無いときは「問題なし」に見えないよう黄色にする
+      const milkTone = !data ? "normal"
+        : sinceFeed == null ? "yellow"
+        : sinceFeed > MILK_RED_HOURS * 3600000 ? "red"
+        : sinceFeed > MILK_YELLOW_HOURS * 3600000 ? "yellow" : "normal";
+      const state = !s.sleep ? "睡眠の記録なし"
+        : s.sleep.sleeping ? `おねんね中 ${duration(now - s.sleep.start)}`
+        : `おきてる ${duration(now - s.sleep.end)}`;
+
+      // 上に出す注意書き
+      const stale = data && data.source === "feed" && now - data.at > 5 * 60000;
+      const notice = error ? error + (data ? `（表示は ${clock(data.at)} 時点）` : "")
+        : stale ? `情報が古い可能性があります（${clock(data.at)} 時点）`
+        : data && data.source === "file" ? `手動読み込み：${new Date(data.at).getMonth() + 1}/${new Date(data.at).getDate()} ${clock(data.at)} 時点。その後の記録は反映されません`
+        : data && data.source === "demo" ? "サンプル表示中（本物の記録ではありません）"
+        : !data ? (feedUrl ? "接続中…" : "右上の「設定」からはじめてください") : "";
+
+      // 焼き付き予防: 10分ごとに画面全体を1〜2pxだけ動かす
+      const shift = (Math.floor(now / 600000) % 3) - 1;
+
+      return (
+        <div className="app h-[100dvh] flex flex-col gap-3 p-4" style={{ transform: `translate(${shift * 2}px, ${shift}px)`,
+             paddingTop: "max(16px, env(safe-area-inset-top))" }}>
+          {/* ヘッダー */}
+          <header className="flex items-center justify-between gap-4">
+            <div className="num font-black leading-tight text-[clamp(24px,3.6vw,52px)]">
+              <span className="mr-8">前回の授乳から {sinceFeed == null ? "--" : duration(sinceFeed)}</span>
+              <span className="text-sky-300">現在: {state}</span>
+            </div>
+            <div className="flex items-center gap-3 shrink-0">
+              <span className="num text-4xl text-neutral-400">{clock(now)}</span>
+              <button onClick={() => setOpen(true)} className="rounded-xl bg-neutral-800 px-4 py-2 text-lg">設定</button>
+            </div>
+          </header>
+          {notice && <div className={`rounded-xl px-4 py-1 text-xl ${error || stale ? "bg-red-900" : "bg-neutral-800 text-neutral-300"}`}>{notice}</div>}
+
+          {/* 4つの大きなカード */}
+          <section className="cards grid grid-cols-2 landscape:grid-cols-4 gap-3 flex-[5] min-h-0">
+            <Card title={breastOnly ? "今日の授乳" : "今日のミルク合計"}
+              big={!data ? "--" : breastOnly ? `${s.breastCount}回` : `${s.total}ml`}
+              sub={!data ? "" : breastOnly ? `母乳 合計${s.breastMinutes}分` : `ミルク${s.bottleCount}回・母乳${s.breastCount}回`} />
+            <Card title="最後の授乳" tone={milkTone} big={s.feed ? clock(s.feed.t) : "記録なし"}
+              sub={s.feed ? `${s.feed.type === "BreastFeeding" ? "母乳 " : ""}${detail(s.feed)}・${duration(sinceFeed)}前` : ""} />
+            <Card title="最後のおむつ" big={s.diaper ? clock(s.diaper.t) : "記録なし"}
+              sub={s.diaper ? `${s.diaper.type === "Pee" ? "おしっこ" : "うんち"}・${duration(now - s.diaper.t)}前` : ""} />
+            <Card title="最後の睡眠"
+              big={!s.sleep ? "記録なし" : s.sleep.sleeping ? "おねんね中" : s.sleep.start ? duration(s.sleep.end - s.sleep.start) : clock(s.sleep.end)}
+              sub={!s.sleep ? "" : s.sleep.sleeping ? `${clock(s.sleep.start)} から`
+                : s.sleep.start ? `${clock(s.sleep.start)}〜${clock(s.sleep.end)}` : "起きた時刻"} />
+          </section>
+
+          {/* タイムライン（左の列から新しい順） */}
+          <section className="timeline grid grid-rows-4 grid-flow-col auto-cols-fr gap-x-8 rounded-2xl bg-neutral-950 px-4 py-2 flex-[3] min-h-0">
+            {s.timeline.map((r, i) => (
+              <div key={i} className="num flex items-center gap-4 whitespace-nowrap overflow-hidden border-b border-neutral-800 text-[clamp(18px,2.4vw,32px)]">
+                <span className="text-neutral-400">{sameDay(r.t, now) ? "" : "昨日以前 "}{clock(r.t)}</span>
+                <span className="font-bold">{LABEL[r.type] || "その他"}</span>
+                <span>{detail(r)}</span>
+              </div>
+            ))}
+          </section>
+
+          {/* ベビーモニター */}
+          <section className={CAMERA_URL ? "h-[32vh] shrink-0" : "h-[9vh] shrink-0"}><Camera /></section>
+
+          {open && <Settings feedUrl={feedUrl} onSaveUrl={onSaveUrl} onFile={onFile} onDemo={onDemo} onClear={onClear} onClose={() => setOpen(false)} />}
+        </div>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+  </script>
+</body>
+</html>
